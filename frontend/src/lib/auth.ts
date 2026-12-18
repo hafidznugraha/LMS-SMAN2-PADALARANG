@@ -64,15 +64,33 @@ export function getCookie(name: string): string | null {
   return matches ? decodeURIComponent(matches[1]) : null;
 }
 
+export function isUserWaliKelas(user: AuthUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role !== "guru" && user.role !== "wali_kelas") return false;
+  return Boolean(
+    user.extra?.is_wali_kelas ||
+      (Array.isArray(user.extra?.kelas_binaan) && user.extra.kelas_binaan.length > 0)
+  );
+}
+
+export function syncStoredUser(user: AuthUser, days: number = 1) {
+  setCookie("lms_role", user.role, days);
+  setCookie("lms_username", user.username, days);
+  setCookie("lms_nama", user.nama_lengkap, days);
+  setCookie("lms_is_wali_kelas", isUserWaliKelas(user) ? "true" : "false", days);
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem("lms_user", JSON.stringify(user));
+    window.dispatchEvent(new Event("lms-auth-updated"));
+  }
+}
+
 export function setAuthSession(data: LoginResult, rememberMe: boolean = false) {
   const days = rememberMe ? 30 : 1;
   setCookie("lms_access_token", data.access_token, days);
-  setCookie("lms_role", data.user.role, days);
-  setCookie("lms_username", data.user.username, days);
-  setCookie("lms_nama", data.user.nama_lengkap, days);
+  syncStoredUser(data.user, days);
 
   if (typeof window !== "undefined") {
-    localStorage.setItem("lms_user", JSON.stringify(data.user));
     localStorage.setItem("lms_access_token", data.access_token);
   }
 }
@@ -89,10 +107,12 @@ export function clearAuthSession() {
   deleteCookie("lms_role");
   deleteCookie("lms_username");
   deleteCookie("lms_nama");
+  deleteCookie("lms_is_wali_kelas");
 
   if (typeof window !== "undefined") {
     localStorage.removeItem("lms_user");
     localStorage.removeItem("lms_access_token");
+    window.dispatchEvent(new Event("lms-auth-updated"));
   }
 }
 

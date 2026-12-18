@@ -3,22 +3,16 @@
 import React, { useState, useEffect } from "react";
 import { Sidebar } from "@/components/shared/sidebar";
 import { Topbar } from "@/components/shared/topbar";
-import { getStoredUser, AuthUser } from "@/lib/auth";
+import { getStoredUser, isUserWaliKelas, syncStoredUser, AuthUser } from "@/lib/auth";
 import { fetchAPI } from "@/lib/api";
 import { formatNamaWithGelar } from "@/lib/utils";
 import { UserRole } from "@/types";
 
 interface DashboardShellProps {
   role: UserRole;
+  initialUser?: AuthUser | null;
   children: React.ReactNode;
 }
-
-const defaultNames: Record<UserRole, string> = {
-  kurikulum: "Drs. Herman Wijaya, M.M",
-  guru: "Dr. Siti Aminah, M.Pd",
-  wali_kelas: "Budi Santoso, S.Pd",
-  siswa: "Laura Firdaus",
-};
 
 const roleLabels: Record<UserRole, string> = {
   kurikulum: "Kurikulum (Admin)",
@@ -27,19 +21,30 @@ const roleLabels: Record<UserRole, string> = {
   siswa: "Siswa",
 };
 
-export function DashboardShell({ role, children }: DashboardShellProps) {
+function formatUserDisplayName(user: AuthUser | null, role: UserRole): string {
+  if (!user?.nama_lengkap) return "Pengguna";
+  const isGuruRole =
+    role === "guru" || role === "wali_kelas" || user.role === "guru" || user.role === "wali_kelas";
+  const gelar = (user.extra?.gelar as string) || "";
+  return isGuruRole ? formatNamaWithGelar(user.nama_lengkap, gelar) : user.nama_lengkap;
+}
+
+export function DashboardShell({ role, initialUser = null, children }: DashboardShellProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [userName, setUserName] = useState<string>(defaultNames[role] || "Pengguna");
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(initialUser);
+  const [userName, setUserName] = useState<string>(() => formatUserDisplayName(initialUser, role));
 
   useEffect(() => {
-    const user = getStoredUser();
-    if (user?.nama_lengkap) {
-      const isGuruRole = role === "guru" || role === "wali_kelas" || user.role === "guru" || user.role === "wali_kelas";
-      const initialGelar = (user.extra?.gelar as string) || "";
-      const formatted = isGuruRole
-        ? formatNamaWithGelar(user.nama_lengkap, initialGelar)
-        : user.nama_lengkap;
-      setUserName(formatted);
+    if (initialUser) {
+      syncStoredUser(initialUser);
+      setCurrentUser(initialUser);
+      setUserName(formatUserDisplayName(initialUser, role));
+    }
+
+    const user = initialUser || getStoredUser();
+    if (user) {
+      setCurrentUser(user);
+      setUserName(formatUserDisplayName(user, role));
     }
 
     if (role === "guru" || role === "wali_kelas" || user?.role === "guru" || user?.role === "wali_kelas") {
@@ -47,23 +52,25 @@ export function DashboardShell({ role, children }: DashboardShellProps) {
         .then((res) => {
           if (res?.success && res.data) {
             const profile = res.data;
-            const freshGelar = (profile.extra?.gelar as string) || "";
-            const formatted = formatNamaWithGelar(profile.nama_lengkap, freshGelar);
-            setUserName(formatted);
-            if (typeof window !== "undefined") {
-              localStorage.setItem("lms_user", JSON.stringify(profile));
-            }
+            setCurrentUser(profile);
+            setUserName(formatUserDisplayName(profile, role));
+            syncStoredUser(profile);
           }
         })
         .catch(() => {
         });
     }
-  }, [role]);
+  }, [role, initialUser]);
+
+  const effectiveRoleLabel =
+    role === "wali_kelas" && !isUserWaliKelas(currentUser)
+      ? roleLabels.guru
+      : roleLabels[role] || "Pengguna";
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
       <div className="hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0">
-        <Sidebar role={role} />
+        <Sidebar role={role} initialUser={currentUser} />
       </div>
 
       {mobileNavOpen && (
@@ -73,7 +80,7 @@ export function DashboardShell({ role, children }: DashboardShellProps) {
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative flex w-4/5 max-w-xs flex-1 flex-col bg-[#1E3A8A]">
-            <Sidebar role={role} onCloseMobile={() => setMobileNavOpen(false)} />
+            <Sidebar role={role} initialUser={currentUser} onCloseMobile={() => setMobileNavOpen(false)} />
           </div>
         </div>
       )}
@@ -82,7 +89,7 @@ export function DashboardShell({ role, children }: DashboardShellProps) {
         <Topbar
           onToggleMobileNav={() => setMobileNavOpen(true)}
           userName={userName}
-          userRole={roleLabels[role] || "Pengguna"}
+          userRole={effectiveRoleLabel}
         />
 
         <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>

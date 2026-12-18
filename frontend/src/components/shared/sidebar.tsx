@@ -20,22 +20,38 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { logoutUser, getStoredUser, AuthUser } from "@/lib/auth";
+import { logoutUser, getStoredUser, isUserWaliKelas, AuthUser } from "@/lib/auth";
 
 interface SidebarProps {
   role?: "siswa" | "guru" | "wali_kelas" | "kurikulum";
+  initialUser?: AuthUser | null;
   className?: string;
   onCloseMobile?: () => void;
 }
 
-export function Sidebar({ role = "siswa", className, onCloseMobile }: SidebarProps) {
+export function Sidebar({ role = "siswa", initialUser = null, className, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(initialUser);
 
   useEffect(() => {
-    setCurrentUser(getStoredUser());
-  }, []);
+    const syncUser = () => {
+      const stored = getStoredUser();
+      if (stored) {
+        setCurrentUser(stored);
+      } else if (!initialUser) {
+        setCurrentUser(null);
+      }
+    };
+
+    syncUser();
+    window.addEventListener("lms-auth-updated", syncUser);
+    window.addEventListener("storage", syncUser);
+    return () => {
+      window.removeEventListener("lms-auth-updated", syncUser);
+      window.removeEventListener("storage", syncUser);
+    };
+  }, [initialUser]);
 
   const handleLogout = async () => {
     await logoutUser();
@@ -43,12 +59,7 @@ export function Sidebar({ role = "siswa", className, onCloseMobile }: SidebarPro
   };
 
   const isTeacherRole = role === "guru" || role === "wali_kelas";
-  const isWali =
-    isTeacherRole &&
-    (Boolean(currentUser?.extra?.is_wali_kelas) ||
-      Boolean(currentUser?.extra?.kelas_binaan && currentUser.extra.kelas_binaan.length > 0) ||
-      currentUser?.role === "wali_kelas" ||
-      role === "wali_kelas");
+  const isWali = isTeacherRole && isUserWaliKelas(currentUser);
 
   const kelasBinaanName = currentUser?.extra?.kelas_binaan?.[0]?.nama_kelas;
 

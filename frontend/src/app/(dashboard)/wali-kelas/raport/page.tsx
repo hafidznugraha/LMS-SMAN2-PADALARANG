@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { getStoredUser, AuthUser } from "@/lib/auth";
+import { getStoredUser, isUserWaliKelas, AuthUser } from "@/lib/auth";
 import { fetchAPI } from "@/lib/api";
 
 interface LaporanAkademik {
@@ -43,8 +43,9 @@ export default function RaportLegerPage() {
     }
   }, []);
 
+  const isWali = isUserWaliKelas(currentUser);
   const kelas = currentUser?.extra?.kelas_binaan?.[0];
-  const namaKelas = kelas?.nama_kelas || "X IPS 2";
+  const namaKelas = kelas?.nama_kelas || "-";
 
   const fetchLaporanData = async (kelasId: string) => {
     try {
@@ -76,7 +77,7 @@ export default function RaportLegerPage() {
 useEffect(() => {
   if (!currentUser) return;
 
-  if (!kelasIdBinaan) {
+  if (!isWali || !kelasIdBinaan) {
     setLaporanList([]);
     setLoading(false);
     setMessage({

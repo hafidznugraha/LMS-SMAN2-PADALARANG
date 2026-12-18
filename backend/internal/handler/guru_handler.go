@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/config"
+	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/middleware"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/model"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/repository"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/service"
@@ -1486,7 +1487,20 @@ func (h *GuruHandler) GetAbsensiKelas(c *fiber.Ctx) error {
 	}
 	kelasUUID, err := uuid.Parse(kelasIDStr)
 	if err != nil {
+		if !middleware.IsKurikulum(c) {
+			return c.Status(fiber.StatusBadRequest).JSON(model.APIResponse{
+				Success: false,
+				Message: "ID kelas tidak valid",
+			})
+		}
 		kelasUUID = uuid.MustParse("f0000000-0000-0000-0000-000000000001")
+	}
+
+	if !middleware.HasWaliKelasAccess(c, kelasUUID) {
+		return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+			Success: false,
+			Message: "Akses ditolak: Anda hanya dapat mengakses presensi kelas binaan Anda sendiri",
+		})
 	}
 
 	tanggal := c.Query("tanggal", time.Now().Format("2006-01-02"))
@@ -1649,15 +1663,25 @@ func (h *GuruHandler) SaveOrUpdateAbsensi(c *fiber.Ctx) error {
 
 	if req.AbsensiID != "" {
 		if absenUUID, err := uuid.Parse(req.AbsensiID); err == nil {
-			resUpdate := db.Model(&model.Absensi{}).
-				Where("id = ?", absenUUID).
-				Updates(updates)
+			var existingByID model.Absensi
+			if errFindID := db.First(&existingByID, "id = ?", absenUUID).Error; errFindID == nil {
+				if !middleware.HasWaliKelasAccess(c, existingByID.KelasID) {
+					return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+						Success: false,
+						Message: "Akses ditolak: Anda hanya dapat mengubah presensi kelas binaan Anda sendiri",
+					})
+				}
 
-			if resUpdate.Error == nil && resUpdate.RowsAffected > 0 {
-				return c.JSON(model.APIResponse{
-					Success: true,
-					Message: "Status presensi berhasil diperbarui di Supabase",
-				})
+				resUpdate := db.Model(&model.Absensi{}).
+					Where("id = ?", absenUUID).
+					Updates(updates)
+
+				if resUpdate.Error == nil && resUpdate.RowsAffected > 0 {
+					return c.JSON(model.APIResponse{
+						Success: true,
+						Message: "Status presensi berhasil diperbarui di Supabase",
+					})
+				}
 			}
 		}
 	}
@@ -1665,7 +1689,20 @@ func (h *GuruHandler) SaveOrUpdateAbsensi(c *fiber.Ctx) error {
 	siswaUUID, errSiswa := uuid.Parse(req.SiswaID)
 	kelasUUID, errKelas := uuid.Parse(req.KelasID)
 	if errKelas != nil {
+		if !middleware.IsKurikulum(c) {
+			return c.Status(fiber.StatusBadRequest).JSON(model.APIResponse{
+				Success: false,
+				Message: "ID kelas tidak valid",
+			})
+		}
 		kelasUUID = uuid.MustParse("f0000000-0000-0000-0000-000000000001")
+	}
+
+	if !middleware.HasWaliKelasAccess(c, kelasUUID) {
+		return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+			Success: false,
+			Message: "Akses ditolak: Anda hanya dapat mengubah presensi kelas binaan Anda sendiri",
+		})
 	}
 
 	if errSiswa == nil {
@@ -1734,6 +1771,13 @@ func (h *GuruHandler) VerifyAbsensiKelas(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(model.APIResponse{
 			Success: false,
 			Message: "ID kelas tidak valid",
+		})
+	}
+
+	if !middleware.HasWaliKelasAccess(c, kelasUUID) {
+		return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+			Success: false,
+			Message: "Akses ditolak: Anda hanya dapat memverifikasi presensi kelas binaan Anda sendiri",
 		})
 	}
 

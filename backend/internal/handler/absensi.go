@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/middleware"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/model"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/repository"
 )
@@ -245,6 +246,16 @@ func (h *AbsensiHandler) GetRekapRombelDetail(c *fiber.Ctx) error {
 		idKelas = c.Query("kelas_id")
 	}
 
+	if !middleware.IsKurikulum(c) {
+		parsedKelas, err := uuid.Parse(idKelas)
+		if err != nil || !middleware.HasWaliKelasAccess(c, parsedKelas) {
+			return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+				Success: false,
+				Message: "Akses ditolak: Anda hanya dapat melihat rekap kehadiran kelas binaan Anda sendiri",
+			})
+		}
+	}
+
 	query := db.Model(&model.Absensi{})
 
 	if idKelas != "" && idKelas != "all" {
@@ -329,6 +340,16 @@ func (h *AbsensiHandler) ExportAbsensiCSV(c *fiber.Ctx) error {
 	kelasID := strings.TrimSpace(c.Query("kelas_id"))
 	if kelasID == "" {
 		kelasID = strings.TrimSpace(c.Query("id_kelas"))
+	}
+
+	if !middleware.IsKurikulum(c) {
+		parsedKelas, err := uuid.Parse(kelasID)
+		if err != nil || !middleware.HasWaliKelasAccess(c, parsedKelas) {
+			return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+				Success: false,
+				Message: "Akses ditolak: Anda hanya dapat mengekspor presensi kelas binaan Anda sendiri",
+			})
+		}
 	}
 
 	query := db.Preload("User").Preload("Kelas")

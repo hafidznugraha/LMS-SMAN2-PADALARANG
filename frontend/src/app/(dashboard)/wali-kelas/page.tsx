@@ -12,11 +12,12 @@ import {
   Calendar,
   FileText,
   ShieldCheck,
+  ShieldAlert,
   Loader2,
 } from "lucide-react";
 import { MetricCard } from "@/components/ui/metric-card";
 import { Button } from "@/components/ui/button";
-import { getStoredUser, getStoredToken, AuthUser } from "@/lib/auth";
+import { getStoredUser, getStoredToken, isUserWaliKelas, AuthUser } from "@/lib/auth";
 import { formatNamaWithGelar } from "@/lib/utils";
 import { getApiBaseUrl, fetchAPI } from "@/lib/api";
 import {
@@ -48,18 +49,26 @@ export default function WaliKelasDashboardPage() {
   const [loadingData, setLoadingData] = useState<boolean>(false);
 
   useEffect(() => {
-    setCurrentUser(getStoredUser());
+    const syncUser = () => setCurrentUser(getStoredUser());
+    syncUser();
+    window.addEventListener("lms-auth-updated", syncUser);
+    window.addEventListener("storage", syncUser);
+    return () => {
+      window.removeEventListener("lms-auth-updated", syncUser);
+      window.removeEventListener("storage", syncUser);
+    };
   }, []);
 
+  const isWali = isUserWaliKelas(currentUser);
   const teacherGelar = (currentUser?.extra?.gelar as string) || "";
   const teacherName = currentUser?.nama_lengkap
     ? formatNamaWithGelar(currentUser.nama_lengkap, teacherGelar)
     : "Guru Pembina";
-  const teacherNip = (currentUser?.extra as any)?.nip || "1234292722091345";
+  const teacherNip = (currentUser?.extra as any)?.nip || "-";
   const kelas = currentUser?.extra?.kelas_binaan?.[0];
-  const namaKelas = kelas?.nama_kelas || "X IPS 2";
-  const jurusan = kelas?.jurusan || "IPS";
-  const tingkat = kelas?.tingkat || 10;
+  const namaKelas = kelas?.nama_kelas || "-";
+  const jurusan = kelas?.jurusan || "-";
+  const tingkat = kelas?.tingkat ?? 0;
   const kelasId = kelas?.id;
 
   useEffect(() => {
@@ -192,7 +201,7 @@ export default function WaliKelasDashboardPage() {
     loadRealData();
   }, [kelasId, namaKelas]);
 
-  const displayTotal = totalSiswa !== null ? totalSiswa : 3;
+  const displayTotal = totalSiswa !== null ? totalSiswa : 0;
 
   const totalHadirRombel = presensiList.reduce(
     (total, siswa) => total + siswa.hadir + siswa.terlambat,
@@ -252,6 +261,34 @@ export default function WaliKelasDashboardPage() {
       (item) => item.status.toLowerCase() === "terlambat"
     ).length,
   };
+
+  if (!currentUser) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-xs">
+        <Loader2 className="w-5 h-5 animate-spin text-blue-900" />
+        <span>Memuat data pembinaan kelas...</span>
+      </div>
+    );
+  }
+
+  if (!isWali || !kelasId) {
+    return (
+      <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center space-y-4 max-w-lg mx-auto mt-12 shadow-sm">
+        <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">Akses Khusus Wali Kelas</h2>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          Anda belum terdaftar sebagai Wali Kelas aktif untuk rombongan belajar mana pun.
+        </p>
+        <Link href="/guru">
+          <Button variant="primary" size="sm" className="bg-[#142d72] text-white">
+            Kembali ke Dashboard Guru
+          </Button>
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

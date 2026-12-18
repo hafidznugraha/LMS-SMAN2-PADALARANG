@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { getStoredUser, AuthUser } from '@/lib/auth';
+import { getStoredUser, isUserWaliKelas, AuthUser } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { ShieldAlert, BookOpen, ClipboardList, Award, ArrowLeft, Loader2 } from 'lucide-react';
 
@@ -16,12 +16,7 @@ export default function GuruAbsensiRedirectPage() {
     const user = getStoredUser();
     if (user) {
       setCurrentUser(user);
-      const isWali = Boolean(
-        user.extra?.is_wali_kelas ||
-          (user.extra?.kelas_binaan && user.extra.kelas_binaan.length > 0) ||
-          user.role === 'wali_kelas'
-      );
-      if (isWali) {
+      if (isUserWaliKelas(user)) {
         router.replace('/wali-kelas/kehadiran');
         return;
       }

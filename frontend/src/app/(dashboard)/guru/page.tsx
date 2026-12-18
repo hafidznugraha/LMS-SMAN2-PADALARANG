@@ -19,7 +19,7 @@ import {
 import { toast } from 'sonner';
 import { MetricCard } from '@/components/ui/metric-card';
 import { Button } from '@/components/ui/button';
-import { getStoredUser, AuthUser } from '@/lib/auth';
+import { getStoredUser, isUserWaliKelas, AuthUser } from '@/lib/auth';
 import { formatNamaWithGelar } from '@/lib/utils';
 
 import { MateriModule } from '@/components/materi/MateriModule';
@@ -84,11 +84,7 @@ export default function GuruDashboardPage() {
     (currentUser?.extra?.bidang_studi as string) ||
     'Mata Pelajaran';
 
-  const isWali = Boolean(
-    currentUser?.extra?.is_wali_kelas ||
-      (currentUser?.extra?.kelas_binaan && currentUser.extra.kelas_binaan.length > 0) ||
-      currentUser?.role === 'wali_kelas'
-  );
+  const isWali = isUserWaliKelas(currentUser);
   const kelasBinaan = currentUser?.extra?.kelas_binaan?.[0];
   const namaKelasBinaan = kelasBinaan?.nama_kelas || '';
 

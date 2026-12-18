@@ -10,6 +10,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/middleware"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/model"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/repository"
 	"github.com/hafidznugraha/lms-sman2-padalarang/backend/internal/service"
@@ -198,6 +199,16 @@ func (h *LaporanHandler) GetLaporanByKelas(c *fiber.Ctx) error {
 	}
 
 	idKelasParam := c.Params("id_kelas")
+	if !middleware.IsKurikulum(c) {
+		parsedKelasID, err := uuid.Parse(idKelasParam)
+		if err != nil || !middleware.HasWaliKelasAccess(c, parsedKelasID) {
+			return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+				Success: false,
+				Message: "Akses ditolak: Anda hanya dapat mengakses laporan kelas binaan Anda sendiri",
+			})
+		}
+	}
+
 	statusParam := c.Query("status", "")
 	searchParam := strings.ToLower(strings.TrimSpace(c.Query("search", "")))
 	semester, tahunAjaran, err := resolveTahunAjaran(db, c.Query("semester"), c.Query("tahun_ajaran"))
@@ -565,11 +576,20 @@ func (h *LaporanHandler) FinalizeLaporan(c *fiber.Ctx) error {
 	}
 
 	var laporan model.LaporanAkademik
-	if err := db.First(&laporan, "id_laporan = ?", laporanID).Error; err != nil {
+	if err := db.Preload("Siswa").First(&laporan, "id_laporan = ?", laporanID).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(model.APIResponse{
 			Success: false,
 			Message: "Data laporan akademik tidak ditemukan",
 		})
+	}
+
+	if !middleware.IsKurikulum(c) {
+		if laporan.Siswa == nil || laporan.Siswa.KelasID == nil || !middleware.HasWaliKelasAccess(c, *laporan.Siswa.KelasID) {
+			return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+				Success: false,
+				Message: "Akses ditolak: Anda bukan Wali Kelas untuk siswa pada laporan ini",
+			})
+		}
 	}
 
 	officerName := "Bagian Kurikulum"
@@ -724,11 +744,20 @@ func (h *LaporanHandler) RevisiLaporan(c *fiber.Ctx) error {
 	}
 
 	var laporan model.LaporanAkademik
-	if err := db.First(&laporan, "id_laporan = ?", laporanID).Error; err != nil {
+	if err := db.Preload("Siswa").First(&laporan, "id_laporan = ?", laporanID).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(model.APIResponse{
 			Success: false,
 			Message: "Data laporan akademik tidak ditemukan",
 		})
+	}
+
+	if !middleware.IsKurikulum(c) {
+		if laporan.Siswa == nil || laporan.Siswa.KelasID == nil || !middleware.HasWaliKelasAccess(c, *laporan.Siswa.KelasID) {
+			return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+				Success: false,
+				Message: "Akses ditolak: Anda bukan Wali Kelas untuk siswa pada laporan ini",
+			})
+		}
 	}
 
 	laporan.StatusLaporan = model.StatusLaporanDraf
@@ -780,11 +809,20 @@ func (h *LaporanHandler) UpdateCatatanWali(c *fiber.Ctx) error {
 	}
 
 	var laporan model.LaporanAkademik
-	if err := db.First(&laporan, "id_laporan = ?", laporanID).Error; err != nil {
+	if err := db.Preload("Siswa").First(&laporan, "id_laporan = ?", laporanID).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(model.APIResponse{
 			Success: false,
 			Message: "Data laporan akademik tidak ditemukan",
 		})
+	}
+
+	if !middleware.IsKurikulum(c) {
+		if laporan.Siswa == nil || laporan.Siswa.KelasID == nil || !middleware.HasWaliKelasAccess(c, *laporan.Siswa.KelasID) {
+			return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+				Success: false,
+				Message: "Akses ditolak: Anda bukan Wali Kelas untuk siswa pada laporan ini",
+			})
+		}
 	}
 
 	if laporan.StatusLaporan == model.StatusLaporanDisahkanKurikulum {
@@ -925,6 +963,13 @@ func (h *LaporanHandler) GetProgresNilaiKelas(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(model.APIResponse{
 			Success: false,
 			Message: "ID kelas tidak valid",
+		})
+	}
+
+	if !middleware.HasWaliKelasAccess(c, kelasID) {
+		return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+			Success: false,
+			Message: "Akses ditolak: Anda hanya dapat melihat progres nilai kelas binaan Anda sendiri",
 		})
 	}
 

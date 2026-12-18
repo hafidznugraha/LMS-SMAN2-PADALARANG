@@ -82,7 +82,9 @@ func SetupRouter(cfg *config.Config) *fiber.App {
 	auth.Post("/logout", handler.LogoutHandler())
 	auth.Get("/me", middleware.JWTProtected(cfg), handler.MeHandler())
 
-	guru := api.Group("/guru")
+	protected := api.Group("", middleware.JWTProtected(cfg))
+
+	guru := protected.Group("/guru", middleware.RequireRole(model.RoleGuru, model.RoleWaliKelas, model.RoleKurikulum))
 	guru.Get("/kelas", guruHandler.GetKelasAjar)
 	guru.Get("/kelas/:id/anggota", guruHandler.GetAnggotaKelas)
 	guru.Get("/anggota-kelas", guruHandler.GetAnggotaKelas)
@@ -106,16 +108,14 @@ func SetupRouter(cfg *config.Config) *fiber.App {
 	guru.Put("/submissions/:id/grade", guruHandler.GradeSubmission)
 	guru.Post("/submissions/:id/grade", guruHandler.GradeSubmission)
 
-	guru.Get("/absensi", guruHandler.GetAbsensiKelas)
-	guru.Post("/absensi", guruHandler.SaveOrUpdateAbsensi)
-	guru.Put("/absensi/:id", guruHandler.SaveOrUpdateAbsensi)
-	guru.Post("/absensi/verify", guruHandler.VerifyAbsensiKelas)
+	guru.Get("/absensi", middleware.RequireWaliKelasOrKurikulum(), guruHandler.GetAbsensiKelas)
+	guru.Post("/absensi", middleware.RequireWaliKelasOrKurikulum(), guruHandler.SaveOrUpdateAbsensi)
+	guru.Put("/absensi/:id", middleware.RequireWaliKelasOrKurikulum(), guruHandler.SaveOrUpdateAbsensi)
+	guru.Post("/absensi/verify", middleware.RequireWaliKelasOrKurikulum(), guruHandler.VerifyAbsensiKelas)
 
 	guru.Get("/nilai", guruHandler.GetNilaiList)
 	guru.Put("/nilai", guruHandler.UpdateNilai)
 	guru.Post("/nilai", guruHandler.UpdateNilai)
-
-	protected := api.Group("", middleware.JWTProtected(cfg))
 
 	notif := protected.Group("/notifikasi")
 	notif.Get("/", notifikasiHandler.GetNotifikasi)
@@ -149,15 +149,15 @@ func SetupRouter(cfg *config.Config) *fiber.App {
 	jadwal.Delete("/:id", middleware.RequireRole(model.RoleKurikulum), jadwalHandler.DeleteJadwal)
 
 	laporan := protected.Group("/laporan")
-	laporan.Get("/summary", laporanHandler.GetLaporanSummary)
-	laporan.Get("/kelas/:id_kelas", laporanHandler.GetLaporanByKelas)
-	laporan.Get("/progres-nilai/:id_kelas", laporanHandler.GetProgresNilaiKelas)
-	laporan.Get("/export-csv", laporanHandler.ExportLegerCSV)
+	laporan.Get("/summary", middleware.RequireRole(model.RoleKurikulum), laporanHandler.GetLaporanSummary)
+	laporan.Get("/kelas/:id_kelas", middleware.RequireWaliKelasOrKurikulum(), laporanHandler.GetLaporanByKelas)
+	laporan.Get("/progres-nilai/:id_kelas", middleware.RequireWaliKelasOrKurikulum(), laporanHandler.GetProgresNilaiKelas)
+	laporan.Get("/export-csv", middleware.RequireRole(model.RoleKurikulum), laporanHandler.ExportLegerCSV)
 	laporan.Post("/generate", middleware.RequireRole(model.RoleKurikulum), laporanHandler.GenerateLaporan)
 	laporan.Put("/finalize-batch", middleware.RequireRole(model.RoleKurikulum), laporanHandler.FinalizeBatch)
 	laporan.Put("/:id/finalize", middleware.RequireRole(model.RoleKurikulum), laporanHandler.FinalizeLaporan)
 	laporan.Post("/revisi", middleware.RequireRole(model.RoleKurikulum), laporanHandler.RevisiLaporan)
-	laporan.Put("/:id/catatan-wali", middleware.RequireRole(model.RoleKurikulum, model.RoleWaliKelas, model.RoleGuru), laporanHandler.UpdateCatatanWali)
+	laporan.Put("/:id/catatan-wali", middleware.RequireWaliKelasOrKurikulum(), laporanHandler.UpdateCatatanWali)
 
 	pengaturan := protected.Group("/pengaturan")
 	pengaturan.Get("/", pengaturanHandler.GetPengaturan)
@@ -165,17 +165,17 @@ func SetupRouter(cfg *config.Config) *fiber.App {
 	pengaturan.Post("/sinkron-dapodik", middleware.RequireRole(model.RoleKurikulum), pengaturanHandler.TriggerSinkronDapodik)
 
 	absensi := protected.Group("/absensi")
-	absensi.Get("/rekap", absensiHandler.GetRekapSekolah)
-	absensi.Get("/peringatan", absensiHandler.GetPeringatanAbsensi)
-	absensi.Get("/kelas/:id_kelas", absensiHandler.GetRekapRombelDetail)
-	absensi.Get("/export-csv", absensiHandler.ExportAbsensiCSV)
+	absensi.Get("/rekap", middleware.RequireRole(model.RoleKurikulum), absensiHandler.GetRekapSekolah)
+	absensi.Get("/peringatan", middleware.RequireRole(model.RoleKurikulum), absensiHandler.GetPeringatanAbsensi)
+	absensi.Get("/kelas/:id_kelas", middleware.RequireWaliKelasOrKurikulum(), absensiHandler.GetRekapRombelDetail)
+	absensi.Get("/export-csv", middleware.RequireWaliKelasOrKurikulum(), absensiHandler.ExportAbsensiCSV)
 
 	kurikulum := protected.Group("/kurikulum", middleware.RequireRole(model.RoleKurikulum))
 	kurikulum.Get("/jadwal", func(c *fiber.Ctx) error {
 		return c.JSON(model.APIResponse{Success: true, Message: "Data jadwal kurikulum"})
 	})
 
-	wali := protected.Group("/wali-kelas", middleware.RequireRole(model.RoleGuru, model.RoleWaliKelas))
+	wali := protected.Group("/wali-kelas", middleware.RequireWaliKelas())
 	wali.Get("/summary", func(c *fiber.Ctx) error {
 		return c.JSON(model.APIResponse{Success: true, Message: "Data pembinaan wali kelas"})
 	})

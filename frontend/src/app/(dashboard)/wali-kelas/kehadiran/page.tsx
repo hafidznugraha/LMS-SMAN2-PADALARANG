@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { getStoredUser, AuthUser } from '@/lib/auth';
+import { getStoredUser, isUserWaliKelas, AuthUser } from '@/lib/auth';
 import { fetchAPI } from '@/lib/api';
 import { getAbsensiGuru, updateAbsensiSiswaGuru, verifyAbsensiGuru } from '@/services/guruService';
 import { Absensi, Kelas, StatusKehadiran } from '@/types/lms';
@@ -26,14 +26,10 @@ export default function KehadiranKelasPage() {
     }
   }, []);
 
-  const isWali = Boolean(
-    currentUser?.extra?.is_wali_kelas ||
-      (currentUser?.extra?.kelas_binaan && currentUser.extra.kelas_binaan.length > 0) ||
-      currentUser?.role === 'wali_kelas'
-  );
+  const isWali = isUserWaliKelas(currentUser);
 
   const kelasBinaan = currentUser?.extra?.kelas_binaan?.[0];
-  const namaKelas = kelasBinaan?.nama_kelas || 'X IPS 2';
+  const namaKelas = kelasBinaan?.nama_kelas || '-';
   const kelasIdBinaan = kelasBinaan?.id || '';
 
   const fetchAbsensi = useCallback(async (kelasId: string, tanggal: string) => {
