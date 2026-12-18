@@ -21,6 +21,7 @@ import {
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { logoutUser, getStoredUser, isUserWaliKelas, AuthUser } from "@/lib/auth";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 
 interface SidebarProps {
   role?: "siswa" | "guru" | "wali_kelas" | "kurikulum";
@@ -33,6 +34,8 @@ export function Sidebar({ role = "siswa", initialUser = null, className, onClose
   const pathname = usePathname();
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(initialUser);
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
     const syncUser = () => {
@@ -53,9 +56,16 @@ export function Sidebar({ role = "siswa", initialUser = null, className, onClose
     };
   }, [initialUser]);
 
-  const handleLogout = async () => {
-    await logoutUser();
-    router.push("/login");
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logoutUser();
+      setIsLogoutModalOpen(false);
+      onCloseMobile?.();
+      router.push("/login");
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   const isTeacherRole = role === "guru" || role === "wali_kelas";
@@ -201,13 +211,27 @@ export function Sidebar({ role = "siswa", initialUser = null, className, onClose
       <div className="p-4 border-t border-blue-800/60">
         <button
           type="button"
-          onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium text-blue-200/90 rounded-xl hover:bg-blue-800/60 hover:text-white transition-colors text-left"
+          onClick={() => setIsLogoutModalOpen(true)}
+          className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium text-blue-200/90 rounded-xl hover:bg-blue-800/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition-colors text-left cursor-pointer"
         >
           <LogOut className="w-5 h-5 shrink-0" />
           <span>Keluar</span>
         </button>
       </div>
+
+      <ConfirmModal
+        isOpen={isLogoutModalOpen}
+        onClose={() => {
+          if (!isLoggingOut) setIsLogoutModalOpen(false);
+        }}
+        onConfirm={handleConfirmLogout}
+        title="Keluar dari akun?"
+        message="Sesi Anda di LMS SMAN 2 Padalarang akan diakhiri. Anda perlu masuk kembali untuk mengakses kelas dan data akademik."
+        confirmText={isLoggingOut ? "Sedang keluar..." : "Ya, Keluar"}
+        cancelText="Batal"
+        variant="danger"
+        isLoading={isLoggingOut}
+      />
     </aside>
   );
 }
