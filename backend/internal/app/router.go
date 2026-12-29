@@ -69,20 +69,19 @@ func SetupRouter(cfg *config.Config) *fiber.App {
 
 	api.Get("/health", handler.HealthCheckHandler)
 
-	api.Get("/materi", guruHandler.GetMateriList)
-	api.Get("/materi/:id/download", guruHandler.DownloadMateri)
-	api.Get("/tugas/:id/komentar", guruHandler.GetKomentarTugas)
-	api.Post("/tugas/:id/komentar", guruHandler.CreateKomentarTugas)
-	api.Delete("/tugas/:id/komentar/:komentarId", guruHandler.DeleteKomentarTugas)
-
 	auth := api.Group("/auth")
 	auth.Get("/altcha-challenge", handler.AltchaChallengeHandler(cfg))
 	auth.Post("/login", handler.LoginHandler(cfg))
 	auth.Post("/refresh", handler.RefreshTokenHandler(cfg))
-	auth.Post("/logout", handler.LogoutHandler())
+	auth.Post("/logout", handler.LogoutHandler(cfg))
 	auth.Get("/me", middleware.JWTProtected(cfg), handler.MeHandler())
 
 	protected := api.Group("", middleware.JWTProtected(cfg))
+	protected.Get("/materi", middleware.RequireRole(model.RoleGuru, model.RoleWaliKelas, model.RoleKurikulum), guruHandler.GetMateriList)
+	protected.Get("/materi/:id/download", guruHandler.DownloadMateri)
+	protected.Get("/tugas/:id/komentar", guruHandler.GetKomentarTugas)
+	protected.Post("/tugas/:id/komentar", guruHandler.CreateKomentarTugas)
+	protected.Delete("/tugas/:id/komentar/:komentarId", guruHandler.DeleteKomentarTugas)
 
 	guru := protected.Group("/guru", middleware.RequireRole(model.RoleGuru, model.RoleWaliKelas, model.RoleKurikulum))
 	guru.Get("/kelas", guruHandler.GetKelasAjar)

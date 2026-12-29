@@ -154,7 +154,7 @@ func LoginHandler(cfg *config.Config) fiber.Handler {
 			})
 		}
 
-		isSecure := cfg.Environment == "production"
+		isSecure := strings.EqualFold(cfg.Environment, "production")
 		c.Cookie(&fiber.Cookie{
 			Name:     "refresh_token",
 			Value:    refreshToken,
@@ -282,13 +282,15 @@ func RefreshTokenHandler(cfg *config.Config) fiber.Handler {
 	}
 }
 
-func LogoutHandler() fiber.Handler {
+func LogoutHandler(cfg *config.Config) fiber.Handler {
 	return func(c *fiber.Ctx) error {
+		isSecure := cfg != nil && strings.EqualFold(cfg.Environment, "production")
 		c.Cookie(&fiber.Cookie{
 			Name:     "refresh_token",
 			Value:    "",
 			Expires:  time.Now().Add(-24 * time.Hour),
 			HTTPOnly: true,
+			Secure:   isSecure,
 			SameSite: "Lax",
 			Path:     "/",
 		})

@@ -101,15 +101,15 @@ func isFileExtensionAllowed(filename string, formatSpec string) (bool, string) {
 }
 
 func newSubmissionStore(cfg *config.Config) storage.Store {
-	key := strings.TrimSpace(cfg.SupabasePublishable)
-	if key == "" {
-		key = strings.TrimSpace(cfg.SupabaseSecretKey)
+	key := strings.TrimSpace(cfg.SupabaseSecretKey)
+	if (key == "" || strings.HasSuffix(key, "...")) && !strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") {
+		key = strings.TrimSpace(cfg.SupabasePublishable)
 	}
 	if key != "" && !strings.HasSuffix(key, "...") && cfg.SupabaseURL != "" {
 		log.Println("[INFO] Penyimpanan pengumpulan tugas: Supabase Storage (bucket " + submissionBucket + ")")
 		return storage.NewSupabase(cfg.SupabaseURL, key, submissionBucket)
 	}
-	log.Println("[WARN] Supabase key kosong: pengumpulan tugas disimpan ke disk lokal (uploads/" + submissionBucket + ")")
+	log.Println("[WARN] Supabase secret key kosong: pengumpulan tugas disimpan ke disk lokal (uploads/" + submissionBucket + ")")
 	return storage.NewLocal("uploads/" + submissionBucket)
 }
 

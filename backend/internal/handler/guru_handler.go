@@ -2540,49 +2540,33 @@ func (h *GuruHandler) CreateKomentarTugas(c *fiber.Ctx) error {
 	}
 
 	var callerUserID uuid.UUID
-	authHeader := c.Get("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") {
-		tokenString := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
-		cfg := h.cfg
-		if cfg == nil {
-			cfg = config.LoadConfig()
+	if localUID, ok := c.Locals("user_id").(string); ok && localUID != "" {
+		if parsedUID, err := uuid.Parse(localUID); err == nil {
+			callerUserID = parsedUID
 		}
-		token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
-			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-				return nil, fiber.ErrUnauthorized
+	}
+
+	if callerUserID == uuid.Nil {
+		authHeader := c.Get("Authorization")
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			tokenString := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+			cfg := h.cfg
+			if cfg == nil {
+				cfg = config.LoadConfig()
 			}
-			return []byte(cfg.JWTSecret), nil
-		})
-		if err == nil && token != nil && token.Valid {
-			if claims, ok := token.Claims.(jwt.MapClaims); ok {
-				if uidStr, ok := claims["user_id"].(string); ok {
-					if parsedUID, err := uuid.Parse(uidStr); err == nil {
-						callerUserID = parsedUID
-					}
+			token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
+				if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+					return nil, fiber.ErrUnauthorized
 				}
-			}
-		}
-	}
-
-	if callerUserID == uuid.Nil {
-		if localUID, ok := c.Locals("user_id").(string); ok && localUID != "" {
-			if parsedUID, err := uuid.Parse(localUID); err == nil {
-				callerUserID = parsedUID
-			}
-		}
-	}
-
-	if callerUserID == uuid.Nil {
-		if tugas.Guru != nil && tugas.Guru.UserID != uuid.Nil {
-			callerUserID = tugas.Guru.UserID
-		} else {
-			var firstGuru model.Guru
-			if err := db.First(&firstGuru).Error; err == nil {
-				callerUserID = firstGuru.UserID
-			} else {
-				var firstUser model.User
-				if err := db.First(&firstUser).Error; err == nil {
-					callerUserID = firstUser.ID
+				return []byte(cfg.JWTSecret), nil
+			})
+			if err == nil && token != nil && token.Valid {
+				if claims, ok := token.Claims.(jwt.MapClaims); ok {
+					if uidStr, ok := claims["user_id"].(string); ok {
+						if parsedUID, err := uuid.Parse(uidStr); err == nil {
+							callerUserID = parsedUID
+						}
+					}
 				}
 			}
 		}
@@ -2591,7 +2575,7 @@ func (h *GuruHandler) CreateKomentarTugas(c *fiber.Ctx) error {
 	if callerUserID == uuid.Nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(model.APIResponse{
 			Success: false,
-			Message: "Pengguna tidak teridentifikasi",
+			Message: "Pengguna tidak terautentikasi",
 		})
 	}
 
@@ -2662,6 +2646,16 @@ func (h *GuruHandler) CreateKomentarTugas(c *fiber.Ctx) error {
 }
 
 func (h *GuruHandler) DeleteKomentarTugas(c *fiber.Ctx) error {
+	localUID, ok := c.Locals("user_id").(string)
+	callerUUID, err := uuid.Parse(strings.TrimSpace(localUID))
+	if !ok || err != nil || callerUUID == uuid.Nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(model.APIResponse{
+			Success: false,
+			Message: "Pengguna tidak terautentikasi",
+		})
+	}
+	callerRole, _ := c.Locals("role").(string)
+
 	komentarIDStr := strings.TrimSpace(c.Params("komentarId"))
 	if komentarIDStr == "" {
 		komentarIDStr = strings.TrimSpace(c.Params("id"))
@@ -2680,6 +2674,25 @@ func (h *GuruHandler) DeleteKomentarTugas(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusNotFound).JSON(model.APIResponse{
 			Success: false,
 			Message: "Komentar tidak ditemukan",
+		})
+	}
+
+	isOwner := komentar.UserID == callerUUID
+	isKurikulum := strings.EqualFold(callerRole, string(model.RoleKurikulum))
+	isTugasTeacher := false
+	if !isOwner && !isKurikulum && (callerRole == string(model.RoleGuru) || callerRole == string(model.RoleWaliKelas)) {
+		var tugas model.Tugas
+		if err := db.Preload("Guru").First(&tugas, "id = ?", komentar.TugasID).Error; err == nil {
+			if tugas.Guru != nil && tugas.Guru.UserID == callerUUID {
+				isTugasTeacher = true
+			}
+		}
+	}
+
+	if !isOwner && !isKurikulum && !isTugasTeacher {
+		return c.Status(fiber.StatusForbidden).JSON(model.APIResponse{
+			Success: false,
+			Message: "Anda tidak memiliki izin untuk menghapus komentar ini",
 		})
 	}
 

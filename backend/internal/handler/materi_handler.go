@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,19 +51,38 @@ func mimeTypeByExt(ext string) string {
 	}
 }
 
+func resolveSupabaseStorageKey(cfg *config.Config) string {
+	if cfg == nil {
+		return ""
+	}
+	secret := strings.TrimSpace(cfg.SupabaseSecretKey)
+	if secret != "" && !strings.HasSuffix(secret, "...") {
+		return secret
+	}
+	if !strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") {
+		pub := strings.TrimSpace(cfg.SupabasePublishable)
+		if pub != "" && !strings.HasSuffix(pub, "...") {
+			return pub
+		}
+	}
+	return ""
+}
+
 func uploadFileToSupabaseStorage(cfg *config.Config, filename string, data []byte, mimeType string) (publicURL string, err error) {
-	if cfg == nil || cfg.SupabaseURL == "" || cfg.SupabasePublishable == "" {
-		return "", fmt.Errorf("konfigurasi Supabase tidak lengkap")
+	storageKey := resolveSupabaseStorageKey(cfg)
+	if cfg == nil || cfg.SupabaseURL == "" || storageKey == "" {
+		return "", fmt.Errorf("konfigurasi Supabase Storage (secret key) tidak lengkap")
 	}
 
-	uploadEndpoint := fmt.Sprintf("%s/storage/v1/object/materi-pelajaran/%s", strings.TrimRight(cfg.SupabaseURL, "/"), filename)
+	escapedName := url.PathEscape(filename)
+	uploadEndpoint := fmt.Sprintf("%s/storage/v1/object/materi-pelajaran/%s", strings.TrimRight(cfg.SupabaseURL, "/"), escapedName)
 	req, err := http.NewRequest(http.MethodPost, uploadEndpoint, bytes.NewReader(data))
 	if err != nil {
 		return "", err
 	}
 
-	req.Header.Set("apikey", cfg.SupabasePublishable)
-	req.Header.Set("Authorization", "Bearer "+cfg.SupabasePublishable)
+	req.Header.Set("apikey", storageKey)
+	req.Header.Set("Authorization", "Bearer "+storageKey)
 	req.Header.Set("Content-Type", mimeType)
 	req.Header.Set("x-upsert", "true")
 
@@ -78,22 +98,23 @@ func uploadFileToSupabaseStorage(cfg *config.Config, filename string, data []byt
 		return "", fmt.Errorf("supabase storage error (status %d): %s", resp.StatusCode, string(respBody))
 	}
 
-	publicURL = fmt.Sprintf("%s/storage/v1/object/public/materi-pelajaran/%s", strings.TrimRight(cfg.SupabaseURL, "/"), filename)
+	publicURL = fmt.Sprintf("%s/storage/v1/object/public/materi-pelajaran/%s", strings.TrimRight(cfg.SupabaseURL, "/"), escapedName)
 	return publicURL, nil
 }
 
 func deleteFileFromSupabaseStorage(cfg *config.Config, filename string) {
-	if cfg == nil || cfg.SupabaseURL == "" || cfg.SupabasePublishable == "" || filename == "" {
+	storageKey := resolveSupabaseStorageKey(cfg)
+	if cfg == nil || cfg.SupabaseURL == "" || storageKey == "" || filename == "" {
 		return
 	}
 
-	deleteEndpoint := fmt.Sprintf("%s/storage/v1/object/materi-pelajaran/%s", strings.TrimRight(cfg.SupabaseURL, "/"), filename)
+	deleteEndpoint := fmt.Sprintf("%s/storage/v1/object/materi-pelajaran/%s", strings.TrimRight(cfg.SupabaseURL, "/"), url.PathEscape(filename))
 	req, err := http.NewRequest(http.MethodDelete, deleteEndpoint, nil)
 	if err != nil {
 		return
 	}
-	req.Header.Set("apikey", cfg.SupabasePublishable)
-	req.Header.Set("Authorization", "Bearer "+cfg.SupabasePublishable)
+	req.Header.Set("apikey", storageKey)
+	req.Header.Set("Authorization", "Bearer "+storageKey)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)

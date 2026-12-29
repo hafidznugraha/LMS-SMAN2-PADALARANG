@@ -75,11 +75,21 @@ func (s *Supabase) Save(ctx context.Context, objectPath string, data []byte, con
 }
 
 func (s *Supabase) Remove(ctx context.Context, ref string) error {
-	prefix := fmt.Sprintf("%s/storage/v1/object/%s/", s.baseURL, s.bucket)
-	if !strings.HasPrefix(ref, prefix) {
+	objectPrefix := fmt.Sprintf("%s/storage/v1/object/%s/", s.baseURL, s.bucket)
+	publicPrefix := fmt.Sprintf("%s/storage/v1/object/public/%s/", s.baseURL, s.bucket)
+
+	var deleteURL string
+	switch {
+	case strings.HasPrefix(ref, publicPrefix):
+		rel := strings.TrimPrefix(ref, publicPrefix)
+		deleteURL = objectPrefix + rel
+	case strings.HasPrefix(ref, objectPrefix):
+		deleteURL = ref
+	default:
 		return nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, ref, nil)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, deleteURL, nil)
 	if err != nil {
 		return err
 	}

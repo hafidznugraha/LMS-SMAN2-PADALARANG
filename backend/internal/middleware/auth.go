@@ -13,23 +13,29 @@ import (
 
 func JWTProtected(cfg *config.Config) fiber.Handler {
 	return func(c *fiber.Ctx) error {
+		var tokenString string
 		authHeader := c.Get("Authorization")
-		if authHeader == "" {
+		if authHeader != "" {
+			parts := strings.Split(authHeader, " ")
+			if len(parts) != 2 || parts[0] != "Bearer" {
+				return c.Status(fiber.StatusUnauthorized).JSON(model.APIResponse{
+					Success: false,
+					Message: "Format token harus 'Bearer <token>'",
+				})
+			}
+			tokenString = parts[1]
+		} else if c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead {
+			// Browser navigation, <iframe src>, dan <video src> hanya mengirim cookie pada GET/HEAD
+			tokenString = strings.TrimSpace(c.Cookies("lms_access_token"))
+		}
+
+		if tokenString == "" {
 			return c.Status(fiber.StatusUnauthorized).JSON(model.APIResponse{
 				Success: false,
 				Message: "Token autentikasi tidak ditemukan",
 			})
 		}
 
-		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || parts[0] != "Bearer" {
-			return c.Status(fiber.StatusUnauthorized).JSON(model.APIResponse{
-				Success: false,
-				Message: "Format token harus 'Bearer <token>'",
-			})
-		}
-
-		tokenString := parts[1]
 		token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
 			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 				return nil, fiber.ErrUnauthorized

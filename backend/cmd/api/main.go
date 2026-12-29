@@ -10,6 +10,9 @@ import (
 
 func main() {
 	cfg := config.LoadConfig()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("[FATAL] Konfigurasi production tidak valid: %v\n", err)
+	}
 
 	_, _ = repository.InitDB(cfg)
 
